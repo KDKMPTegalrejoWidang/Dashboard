@@ -85,11 +85,35 @@
       border-left:6px solid var(--red);
       border-radius:var(--radius);
       padding:clamp(12px,2.4vw,18px);
-      margin-bottom:clamp(14px,2.5vw,20px);
+      margin-bottom:12px;
       font-size:clamp(13px,1.6vw,15px);
       line-height:1.5;
       box-shadow:0 2px 8px rgba(15,23,42,.04);
     }
+
+    /* Status koneksi Sheets */
+    .status-bar{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      justify-content:space-between;
+      flex-wrap:wrap;
+      padding:10px 14px;
+      border-radius:12px;
+      border:1px solid var(--border);
+      background:rgba(255,255,255,0.95);
+      margin-bottom:clamp(14px,2.5vw,20px);
+      font-size:13px;
+    }
+    .status-left{display:flex;gap:8px;align-items:center;min-width:0;flex:1 1 240px}
+    .dot{width:10px;height:10px;border-radius:999px;flex-shrink:0;background:#94a3b8}
+    .status-bar.ok{border-color:#bbf7d0;background:#f0fdf4;color:#166534}
+    .status-bar.ok .dot{background:#16a34a}
+    .status-bar.loading{border-color:#cbd5e1;background:#f8fafc;color:#334155}
+    .status-bar.loading .dot{background:#0284c7}
+    .status-bar.err{border-color:#fecaca;background:#fef2f2;color:#991b1b}
+    .status-bar.err .dot{background:#dc2626}
+    .status-msg{overflow-wrap:anywhere}
 
     /* Filter & pencarian */
     .controls{
@@ -239,6 +263,14 @@
     <strong>Pengumuman Hari Ini:</strong> Cek stok produk subsidi & retail sebelum datang ke toko. Bawa KTP asli untuk produk bersubsidi sesuai kuota.
   </section>
 
+  <section id="sheetsStatusBar" class="status-bar loading" role="status" aria-live="polite">
+    <div class="status-left">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="sheetsStatusText" class="status-msg">Menghubungkan ke Google Sheets...</span>
+    </div>
+    <button id="retrySheetsBtn" class="btn btn-ghost" type="button">Coba Lagi</button>
+  </section>
+
   <section id="catalogView">
     <div class="controls">
       <div class="tabs" role="tablist" aria-label="Filter kategori produk">
@@ -308,16 +340,6 @@ const WA_NUMBER = '6285135719790';
 // Ganti dengan URL Web App Google Apps Script (/exec) aktif agar device baru langsung memuat data Sheets
 const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_DEPLOYMENT_ID_KAMU/exec';
 
-const DEFAULT_ITEMS = [
-  { id:'SUB-01', name:'Beras SPHP 5KG', category:'subsidi', unit:'pcs', price:59000, stock:63, quotaNote:'Produk subsidi', imageUrl:'' },
-  { id:'SUB-02', name:'LPG 3KG', category:'subsidi', unit:'pcs', price:16000, stock:16, quotaNote:'Tabung subsidi (KTP/KK)', imageUrl:'' },
-  { id:'SUB-03', name:'Pupuk Urea 50kg', category:'subsidi', unit:'sak', price:90000, stock:18, quotaNote:'Pupuk subsidi (RDKK/KTP)', imageUrl:'' },
-  { id:'SUB-04', name:'Pupuk NPK Phonska 50KG', category:'subsidi', unit:'sak', price:92000, stock:22, quotaNote:'Pupuk subsidi (RDKK/KTP)', imageUrl:'' },
-  { id:'RET-01', name:'Cleo Air Mineral 1LT', category:'retail', unit:'pcs', price:3700, stock:239, quotaNote:'', imageUrl:'' },
-  { id:'RET-02', name:'Cleo Air Mineral Ecolite 500ML', category:'retail', unit:'pcs', price:1700, stock:480, quotaNote:'', imageUrl:'' },
-  { id:'RET-03', name:'Cleo Air Mineral Mini 220ML', category:'retail', unit:'pcs', price:1000, stock:480, quotaNote:'', imageUrl:'' }
-];
-
 // Hapus cache produk & PIN lama di localStorage agar data Sheets selalu diutamakan
 localStorage.removeItem('kmp_tegalrejo_items');
 localStorage.removeItem('kmp_pin');
@@ -326,11 +348,21 @@ let state = {
   cat: 'all',
   q: '',
   items: [],
+  connected: false,
+  lastError: '',
   gasUrl: (localStorage.getItem('kmp_gas_url') || sessionStorage.getItem('kmp_gas_url') || '').trim(),
   token: (sessionStorage.getItem('kmp_admin_token') || '').trim()
 };
 
 const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+
+function setConnectionStatus(mode, message) {
+  const bar = document.getElementById('sheetsStatusBar');
+  const txt = document.getElementById('sheetsStatusText');
+  bar.classList.remove('ok', 'loading', 'err');
+  bar.classList.add(mode);
+  txt.textContent = message;
+}
 
 function normalizeGasUrl(raw) {
   let u = String(raw || '').trim();
@@ -400,6 +432,12 @@ async function fetchSheetsItems(url) {
 
 function renderCatalog() {
   const grid = document.getElementById('productGrid');
+  if (!state.connected) {
+    const detail = state.lastError ? ` (${state.lastError})` : '';
+    grid.innerHTML = `<p class="muted" style="grid-column:1/-1">Belum terhubung ke Google Sheets${detail}. Klik <strong>Coba Lagi</strong> atau atur URL Web App di Mode Admin.</p>`;
+    return;
+  }
+
   const filtered = state.items.filter(it => {
     const okCat = state.cat === 'all' || it.category === state.cat;
     const okQ = !state.q || String(it.name || '').toLowerCase().includes(state.q.toLowerCase());
@@ -428,13 +466,17 @@ function renderCatalog() {
         </div>
       </article>
     `;
-  }).join('') || '<p class="muted">Produk tidak ditemukan.</p>';
+  }).join('') || '<p class="muted" style="grid-column:1/-1">Produk tidak ditemukan di spreadsheet.</p>';
 }
 
 function renderAdminTable() {
   const body = document.getElementById('adminTableBody');
   if (!state.token) {
     body.innerHTML = '<tr><td colspan="6" class="muted">Sesi admin belum terverifikasi.</td></tr>';
+    return;
+  }
+  if (!state.connected) {
+    body.innerHTML = '<tr><td colspan="6" class="muted">Belum terhubung ke Google Sheets.</td></tr>';
     return;
   }
   body.innerHTML = state.items.map(it => `
@@ -477,8 +519,7 @@ window.deleteItem = async id => {
       }
       return alert('Gagal hapus di Sheets: ' + (data.error || 'Akses ditolak'));
     }
-    state.items = await fetchSheetsItems(url);
-    renderCatalog(); renderAdminTable();
+    await loadCatalogFromSheets(url, { silentAlert: true });
     alert('Produk berhasil dihapus dari Sheets.');
   } catch (err) {
     alert('Gagal terhubung ke Sheets: ' + (err.message || err));
@@ -585,9 +626,7 @@ saveCfgBtn.addEventListener('click', async () => {
     sessionStorage.setItem('kmp_admin_token', data.token);
     pinInput.value = '';
 
-    state.items = await fetchSheetsItems(url);
-    renderCatalog();
-    renderAdminTable();
+    await loadCatalogFromSheets(url, { silentAlert: true });
     alert('Koneksi & PIN terverifikasi. Data Sheets berhasil dimuat.');
   } catch (err) {
     alert('Gagal verifikasi: ' + (err.message || err));
@@ -602,16 +641,22 @@ syncSheetsBtn.addEventListener('click', async () => {
   if (!isValidExecUrl(url)) return alert('Isi URL Google Apps Script (/exec) dulu.');
   syncSheetsBtn.disabled = true;
   try {
-    state.items = await fetchSheetsItems(url);
-    state.gasUrl = url;
-    localStorage.setItem('kmp_gas_url', url);
-    renderCatalog();
-    renderAdminTable();
+    await loadCatalogFromSheets(url, { silentAlert: true });
     alert('Berhasil sinkron dari Google Sheets.');
   } catch (err) {
     alert('Gagal terhubung ke Google Sheets: ' + (err.message || err));
   } finally {
     syncSheetsBtn.disabled = false;
+  }
+});
+
+retrySheetsBtn.addEventListener('click', async () => {
+  const url = normalizeGasUrl(state.gasUrl || gasUrlInput.value || DEFAULT_GAS_URL);
+  retrySheetsBtn.disabled = true;
+  try {
+    await loadCatalogFromSheets(url, { silentAlert: true });
+  } finally {
+    retrySheetsBtn.disabled = false;
   }
 });
 
@@ -641,9 +686,7 @@ productForm.addEventListener('submit', async e => {
       }
       return alert('Gagal simpan ke Sheets: ' + (data.error || 'Akses ditolak'));
     }
-    state.items = await fetchSheetsItems(url);
-    renderCatalog();
-    renderAdminTable();
+    await loadCatalogFromSheets(url, { silentAlert: true });
     e.target.reset();
     alert('Produk tersimpan ke Google Sheets.');
   } catch (err) {
@@ -653,7 +696,7 @@ productForm.addEventListener('submit', async e => {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=2').then(reg => reg.update()).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=6').then(reg => reg.update()).catch(() => {});
   });
 }
 
@@ -671,24 +714,44 @@ installBtn.addEventListener('click', async () => {
   installBtn.classList.add('hidden');
 });
 
-async function loadInitialCatalog() {
-  const url = normalizeGasUrl(state.gasUrl || DEFAULT_GAS_URL);
-  if (isValidExecUrl(url)) {
-    try {
-      state.items = await fetchSheetsItems(url);
-      renderCatalog();
-      renderAdminTable();
-      return;
-    } catch (_) {
-      // Fallback ke DEFAULT_ITEMS jika offline / gagal ambil dari Sheets
-    }
-  }
-  state.items = DEFAULT_ITEMS;
+async function loadCatalogFromSheets(rawUrl) {
+  const url = normalizeGasUrl(rawUrl);
+  setConnectionStatus('loading', 'Menghubungkan ke Google Sheets...');
   renderCatalog();
-  renderAdminTable();
+
+  if (!isValidExecUrl(url)) {
+    state.connected = false;
+    state.items = [];
+    state.lastError = 'URL Web App /exec belum diatur';
+    setConnectionStatus('err', 'Belum terhubung ke Sheets: URL Web App (/exec) belum diatur.');
+    renderCatalog();
+    renderAdminTable();
+    return;
+  }
+
+  try {
+    const items = await fetchSheetsItems(url);
+    state.items = items;
+    state.connected = true;
+    state.lastError = '';
+    state.gasUrl = url;
+    localStorage.setItem('kmp_gas_url', url);
+    const jam = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    setConnectionStatus('ok', `Terhubung ke Google Sheets (${items.length} produk • update ${jam})`);
+    renderCatalog();
+    renderAdminTable();
+  } catch (err) {
+    state.connected = false;
+    state.items = [];
+    state.lastError = err && err.message ? err.message : 'Gagal mengambil data';
+    setConnectionStatus('err', `Belum terhubung ke Sheets: ${state.lastError}`);
+    renderCatalog();
+    renderAdminTable();
+    throw err;
+  }
 }
 
-loadInitialCatalog();
+loadCatalogFromSheets(state.gasUrl || DEFAULT_GAS_URL).catch(() => {});
 </script>
 </body>
 </html>
