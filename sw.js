@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kmp-tegalrejo-v1';
+const CACHE_NAME = 'kmp-tegalrejo-v2';
 const ASSETS = [
   './',
   './index.html',
