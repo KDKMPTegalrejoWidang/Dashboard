@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Koperasi Merah Putih — Katalog Subsidi & Retail</title>
+  <meta name="description" content="Katalog produk subsidi dan retail Koperasi Merah Putih. Cek stok, harga, syarat subsidi, dan pesan via WhatsApp." />
+  <meta name="theme-color" content="#b91c1c" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icons/icon-192.svg" type="image/svg+xml" />
+  <style>
+    :root{--red:#b91c1c;--red-dark:#991b1b;--bg:#f8fafc;--card:#fff;--text:#0f172a;--muted:#475569;--border:#e2e8f0}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+    header{position:sticky;top:0;z-index:20;background:var(--red);color:#fff;padding:14px 16px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+    .wrap{max-width:1020px;margin:0 auto}
+    .top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    .brand{display:flex;gap:10px;align-items:center}
+    .badge-logo{width:38px;height:38px;border-radius:10px;background:#fff;color:var(--red);display:grid;place-items:center;font-weight:800}
+    .btn{border:0;border-radius:10px;padding:9px 13px;font-weight:600;cursor:pointer;font-size:14px}
+    .btn-white{background:#fff;color:var(--red)}
+    .btn-red{background:var(--red);color:#fff}
+    .btn-ghost{background:#f1f5f9;color:var(--text)}
+    main{padding:18px 16px 48px}
+    .hero{background:#fff;border:1px solid var(--border);border-left:6px solid var(--red);border-radius:14px;padding:16px;margin-bottom:16px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+    .tab{padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:#fff;cursor:pointer;font-weight:600}
+    .tab.active{background:var(--red);color:#fff;border-color:var(--red)}
+    input,select{padding:9px 11px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:14px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+    .thumb{height:130px;background:#fee2e2;display:grid;place-items:center;color:var(--red-dark);font-weight:700;overflow:hidden}
+    .thumb img{width:100%;height:100%;object-fit:cover}
+    .card-body{padding:12px;display:flex;flex-direction:column;gap:6px;flex:1}
+    .pill{display:inline-block;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;width:fit-content}
+    .pill.sub{background:#fef2f2;color:var(--red);border:1px solid #fecaca}
+    .pill.ret{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe}
+    .price{font-size:17px;font-weight:800}
+    .muted{color:var(--muted);font-size:13px}
+    .info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:22px}
+    .panel{background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th,td{padding:8px;border-bottom:1px solid var(--border);text-align:left}
+    .hidden{display:none}
+    .row-actions{display:flex;gap:6px;margin-top:auto;padding-top:8px}
+    .row-actions a{flex:1}
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="brand">
+      <div class="badge-logo">MP</div>
+      <div>
+        <div style="font-weight:800;font-size:16px">Koperasi Merah Putih</div>
+        <div style="font-size:12px;opacity:.9">Penyaluran Produk Subsidi & Retail</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button id="installBtn" class="btn btn-white hidden">Install PWA</button>
+      <button id="toggleAdminBtn" class="btn btn-white">Mode Admin</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <strong>Pengumuman Hari Ini:</strong> Cek stok subsidi sebelum datang ke toko. Bawa KTP/KK asli untuk produk bersubsidi sesuai kuota.
+  </section>
+
+  <section id="catalogView">
+    <div class="controls">
+      <button class="tab active" data-cat="all">Semua</button>
+      <button class="tab" data-cat="subsidi">Produk Subsidi</button>
+      <button class="tab" data-cat="retail">Retail</button>
+      <input id="searchInput" type="search" placeholder="Cari nama barang..." style="flex:1;min-width:180px" />
+    </div>
+    <div id="productGrid" class="grid"></div>
+  </section>
+
+  <section id="adminView" class="panel hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <h3 style="margin:0">Panel Admin Stok & Harga</h3>
+      <button id="syncSheetsBtn" class="btn btn-ghost">Sinkronkan dari Sheets</button>
+    </div>
+
+    <div class="controls">
+      <input id="gasUrlInput" type="url" placeholder="URL Web App Google Apps Script (opsional)" style="flex:1;min-width:240px" />
+      <input id="pinInput" type="password" placeholder="PIN Admin" style="width:120px" />
+      <button id="saveCfgBtn" class="btn btn-ghost">Simpan Koneksi</button>
+    </div>
+
+    <form id="productForm" class="controls" style="background:#f8fafc;padding:12px;border-radius:12px;border:1px solid var(--border)">
+      <input id="pId" placeholder="Kode (mis. SUB-02)" required style="width:130px" />
+      <input id="pName" placeholder="Nama produk" required style="flex:1;min-width:160px" />
+      <select id="pCat">
+        <option value="subsidi">Subsidi</option>
+        <option value="retail">Retail</option>
+      </select>
+      <input id="pUnit" placeholder="Satuan (5 kg)" value="pcs" style="width:100px" />
+      <input id="pPrice" type="number" placeholder="Harga" required style="width:110px" />
+      <input id="pStock" type="number" placeholder="Stok" required style="width:90px" />
+      <input id="pQuota" placeholder="Syarat/Kuota" style="min-width:160px" />
+      <input id="pImg" type="url" placeholder="Link Foto (opsional)" style="min-width:180px" />
+      <button class="btn btn-red" type="submit">Simpan Produk</button>
+    </form>
+
+    <div style="overflow:auto">
+      <table>
+        <thead>
+          <tr><th>Kode</th><th>Produk</th><th>Jenis</th><th>Harga</th><th>Stok</th><th>Aksi</th></tr>
+        </thead>
+        <tbody id="adminTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="info-grid">
+    <div class="panel">
+      <h4 style="margin:0 0 6px">Syarat Pengambilan Subsidi</h4>
+      <p class="muted" style="margin:0">Menunjukkan KTP/KK sesuai domisili, mengikuti batas kuota per kepala keluarga, dan dilayani selama stok tersedia.</p>
+    </div>
+    <div class="panel">
+      <h4 style="margin:0 0 6px">Alamat & Jam Operasional</h4>
+      <p class="muted" style="margin:0">Jl. Contoh Desa No. 1, Kec. Widang, Kab. Tuban • Buka 08.00–20.00 WIB • WA: 0851-3571-9790</p>
+    </div>
+  </section>
+</main>
+
+<script>
+const WA_NUMBER = '6285135719790';
+const DEFAULT_ITEMS = [
+  { id:'SUB-01', name:'Beras SPHP', category:'subsidi', unit:'5 kg', price:62500, stock:24, quotaNote:'Maks. 2 karung / KK', imageUrl:'' },
+  { id:'SUB-02', name:'Minyak Goreng Kita', category:'subsidi', unit:'1 L', price:15700, stock:8, quotaNote:'Maks. 2 liter / orang', imageUrl:'' },
+  { id:'RET-01', name:'Gula Pasir Kemasan', category:'retail', unit:'1 kg', price:17500, stock:35, quotaNote:'', imageUrl:'' },
+  { id:'RET-02', name:'Telur Ayam Ras', category:'retail', unit:'1 kg', price:28000, stock:0, quotaNote:'', imageUrl:'' }
+];
+
+let state = {
+  cat: 'all',
+  q: '',
+  items: JSON.parse(localStorage.getItem('kmp_items') || 'null') || DEFAULT_ITEMS,
+  gasUrl: localStorage.getItem('kmp_gas_url') || '',
+  pin: localStorage.getItem('kmp_pin') || ''
+};
+
+const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+const saveLocal = () => localStorage.setItem('kmp_items', JSON.stringify(state.items));
+
+function renderCatalog() {
+  const grid = document.getElementById('productGrid');
+  const filtered = state.items.filter(it => {
+    const okCat = state.cat === 'all' || it.category === state.cat;
+    const okQ = !state.q || it.name.toLowerCase().includes(state.q.toLowerCase());
+    return okCat && okQ;
+  });
+
+  grid.innerHTML = filtered.map(it => {
+    const status = it.stock <= 0 ? 'Habis' : it.stock <= 10 ? `Stok Terbatas (${it.stock})` : `Tersedia (${it.stock})`;
+    const waText = encodeURIComponent(`Halo admin Koperasi Merah Putih, apakah ${it.name} (${it.unit}) masih tersedia?`);
+    return `
+      <article class="card">
+        <div class="thumb">${it.imageUrl ? `<img src="${it.imageUrl}" alt="${it.name}">` : it.category.toUpperCase()}</div>
+        <div class="card-body">
+          <span class="pill ${it.category === 'subsidi' ? 'sub' : 'ret'}">${it.category === 'subsidi' ? 'SUBSIDI' : 'RETAIL'}</span>
+          <strong>${it.name} <span class="muted">(${it.unit})</span></strong>
+          <div class="price">${rp(it.price)}</div>
+          <div class="muted">${status}${it.quotaNote ? ' • ' + it.quotaNote : ''}</div>
+          <div class="row-actions">
+            <a class="btn btn-red" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${WA_NUMBER}?text=${waText}">Tanya / Pesan</a>
+          </div>
+        </div>
+      </article>
+    `;
+  }).join('') || '<p class="muted">Produk tidak ditemukan.</p>';
+}
+
+function renderAdminTable() {
+  const body = document.getElementById('adminTableBody');
+  body.innerHTML = state.items.map(it => `
+    <tr>
+      <td>${it.id}</td>
+      <td>${it.name}</td>
+      <td>${it.category}</td>
+      <td>${rp(it.price)}</td>
+      <td>${it.stock}</td>
+      <td>
+        <button class="btn btn-ghost" onclick="editItem('${it.id}')">Edit</button>
+        <button class="btn btn-ghost" onclick="deleteItem('${it.id}')">Hapus</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+window.editItem = id => {
+  const it = state.items.find(x => x.id === id);
+  if (!it) return;
+  pId.value = it.id; pName.value = it.name; pCat.value = it.category;
+  pUnit.value = it.unit; pPrice.value = it.price; pStock.value = it.stock;
+  pQuota.value = it.quotaNote || ''; pImg.value = it.imageUrl || '';
+};
+
+window.deleteItem = async id => {
+  state.items = state.items.filter(x => x.id !== id);
+  saveLocal(); renderCatalog(); renderAdminTable();
+  if (state.gasUrl && state.pin) {
+    await fetch(state.gasUrl, { method:'POST', body: JSON.stringify({ pin: state.pin, action:'delete', item:{ id } }) }).catch(()=>{});
+  }
+};
+
+document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  state.cat = btn.dataset.cat;
+  renderCatalog();
+}));
+searchInput.addEventListener('input', e => { state.q = e.target.value; renderCatalog(); });
+
+toggleAdminBtn.addEventListener('click', () => {
+  const isAdmin = !adminView.classList.contains('hidden');
+  if (!isAdmin && state.pin) {
+    const masukPin = prompt('Masukkan PIN Admin:');
+    if (masukPin !== state.pin) return alert('PIN salah.');
+  }
+  adminView.classList.toggle('hidden');
+  catalogView.classList.toggle('hidden');
+  toggleAdminBtn.textContent = adminView.classList.contains('hidden') ? 'Mode Admin' : 'Lihat Katalog';
+  renderAdminTable();
+});
+
+gasUrlInput.value = state.gasUrl;
+pinInput.value = state.pin;
+saveCfgBtn.addEventListener('click', () => {
+  state.gasUrl = gasUrlInput.value.trim();
+  state.pin = pinInput.value.trim();
+  localStorage.setItem('kmp_gas_url', state.gasUrl);
+  localStorage.setItem('kmp_pin', state.pin);
+  alert('Koneksi tersimpan.');
+});
+
+syncSheetsBtn.addEventListener('click', async () => {
+  if (!state.gasUrl) return alert('Isi URL Google Apps Script dulu.');
+  try {
+    const res = await fetch(state.gasUrl);
+    const data = await res.json();
+    if (data.ok && Array.isArray(data.items)) {
+      state.items = data.items;
+      saveLocal(); renderCatalog(); renderAdminTable();
+      alert('Berhasil sinkron dari Google Sheets.');
+    }
+  } catch (err) {
+    alert('Gagal terhubung ke Google Sheets. Pastikan URL Web App benar.');
+  }
+});
+
+productForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const item = {
+    id: pId.value.trim(), name: pName.value.trim(), category: pCat.value,
+    unit: pUnit.value.trim() || 'pcs', price: Number(pPrice.value), stock: Number(pStock.value),
+    quotaNote: pQuota.value.trim(), imageUrl: pImg.value.trim()
+  };
+  const idx = state.items.findIndex(x => x.id === item.id);
+  if (idx >= 0) state.items[idx] = item; else state.items.push(item);
+  saveLocal(); renderCatalog(); renderAdminTable(); e.target.reset();
+
+  if (state.gasUrl && state.pin) {
+    await fetch(state.gasUrl, { method:'POST', body: JSON.stringify({ pin: state.pin, action:'upsert', item }) }).catch(()=>{});
+  }
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  installBtn.classList.remove('hidden');
+});
+installBtn.addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  installBtn.classList.add('hidden');
+});
+
+renderCatalog();
+</script>
+</body>
+</html>

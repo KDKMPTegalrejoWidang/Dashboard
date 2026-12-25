@@ -1,0 +1,17 @@
+{
+  "name": "Koperasi Merah Putih",
+  "short_name": "KMP Katalog",
+  "description": "Katalog produk subsidi dan retail Koperasi Merah Putih.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#b91c1c",
+  "icons": [
+    {
+      "src": "icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
