@@ -71,6 +71,7 @@
       display:inline-flex;align-items:center;justify-content:center;gap:6px;
       transition:background .15s ease,transform .05s ease;
     }
+    .btn:disabled{opacity:.65;cursor:not-allowed}
     .btn:active{transform:scale(0.98)}
     .btn-red{background:var(--red);color:#fff}
     .btn-red:hover{background:var(--red-dark)}
@@ -251,9 +252,9 @@
     </div>
 
     <div class="controls">
-      <input id="gasUrlInput" type="url" placeholder="URL Web App Google Apps Script (opsional)" style="flex:1 1 240px" />
+      <input id="gasUrlInput" type="url" placeholder="URL Web App Google Apps Script (/exec)" style="flex:1 1 240px" />
       <input id="pinInput" type="password" placeholder="PIN Admin" style="width:130px" />
-      <button id="saveCfgBtn" class="btn btn-ghost">Simpan Koneksi</button>
+      <button id="saveCfgBtn" class="btn btn-ghost" type="button">Simpan Koneksi</button>
     </div>
 
     <form id="productForm" class="admin-form">
@@ -305,16 +306,46 @@ const DEFAULT_ITEMS = [
   { id:'RET-03', name:'Cleo Air Mineral Mini 220ML', category:'retail', unit:'pcs', price:1000, stock:480, quotaNote:'', imageUrl:'' }
 ];
 
+// Bersihkan sisa PIN lama di localStorage jika sebelumnya pernah tersimpan
+localStorage.removeItem('kmp_pin');
+
 let state = {
   cat: 'all',
   q: '',
   items: JSON.parse(localStorage.getItem('kmp_tegalrejo_items') || 'null') || DEFAULT_ITEMS,
-  gasUrl: localStorage.getItem('kmp_gas_url') || '',
-  pin: localStorage.getItem('kmp_pin') || ''
+  gasUrl: (localStorage.getItem('kmp_gas_url') || sessionStorage.getItem('kmp_gas_url') || '').trim(),
+  token: (sessionStorage.getItem('kmp_admin_token') || '').trim()
 };
 
 const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
 const saveLocal = () => localStorage.setItem('kmp_tegalrejo_items', JSON.stringify(state.items));
+
+function normalizeGasUrl(raw) {
+  let u = String(raw || '').trim();
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u) && /^script\.google\.com\//i.test(u)) {
+    u = 'https://' + u;
+  }
+  return u;
+}
+
+function isValidExecUrl(u) {
+  return /^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec(?:\?.*)?$/i.test(u);
+}
+
+async function postGas(url, payload) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  });
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error('Respons server bukan JSON valid.');
+  }
+}
 
 function renderCatalog() {
   const grid = document.getElementById('productGrid');
@@ -354,8 +385,8 @@ function renderAdminTable() {
       <td>${rp(it.price)}</td>
       <td>${it.stock} ${it.unit}</td>
       <td class="td-actions">
-        <button class="btn btn-ghost" onclick="editItem('${it.id}')">Edit</button>
-        <button class="btn btn-ghost" onclick="deleteItem('${it.id}')">Hapus</button>
+        <button class="btn btn-ghost" type="button" onclick="editItem('${it.id}')">Edit</button>
+        <button class="btn btn-ghost" type="button" onclick="deleteItem('${it.id}')">Hapus</button>
       </td>
     </tr>
   `).join('');
@@ -371,10 +402,25 @@ window.editItem = id => {
 };
 
 window.deleteItem = async id => {
-  state.items = state.items.filter(x => x.id !== id);
-  saveLocal(); renderCatalog(); renderAdminTable();
-  if (state.gasUrl && state.pin) {
-    await fetch(state.gasUrl, { method:'POST', body: JSON.stringify({ pin: state.pin, action:'delete', item:{ id } }) }).catch(()=>{});
+  const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
+  if (!url || !state.token) {
+    alert('Verifikasi PIN lewat "Simpan Koneksi" dulu sebelum menghapus data di Sheets.');
+    return;
+  }
+  try {
+    const data = await postGas(url, { action: 'delete', token: state.token, item: { id } });
+    if (!data.ok) {
+      if (/ditolak|token|pin/i.test(data.error || '')) {
+        state.token = '';
+        sessionStorage.removeItem('kmp_admin_token');
+      }
+      return alert('Gagal hapus di Sheets: ' + (data.error || 'Akses ditolak'));
+    }
+    state.items = state.items.filter(x => x.id !== id);
+    saveLocal(); renderCatalog(); renderAdminTable();
+    alert('Produk berhasil dihapus dari Sheets.');
+  } catch (err) {
+    alert('Gagal terhubung ke Sheets: ' + (err.message || err));
   }
 };
 
@@ -386,11 +432,32 @@ document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', (
 }));
 searchInput.addEventListener('input', e => { state.q = e.target.value; renderCatalog(); });
 
-toggleAdminBtn.addEventListener('click', () => {
+toggleAdminBtn.addEventListener('click', async () => {
   const isAdmin = !adminView.classList.contains('hidden');
-  if (!isAdmin && state.pin) {
-    const masukPin = prompt('Masukkan PIN Admin:');
-    if (masukPin !== state.pin) return alert('PIN salah.');
+  if (!isAdmin) {
+    const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
+    if (!state.token) {
+      if (!isValidExecUrl(url)) {
+        adminView.classList.remove('hidden');
+        catalogView.classList.add('hidden');
+        toggleAdminBtn.textContent = 'Lihat Katalog';
+        renderAdminTable();
+        return alert('Isi URL Web App Google Apps Script (/exec) dan PIN Admin, lalu klik Simpan Koneksi.');
+      }
+      const masukPin = prompt('Masukkan PIN Admin:');
+      if (!masukPin) return;
+      try {
+        const data = await postGas(url, { action: 'verify', pin: masukPin.trim() });
+        if (!data.ok || !data.token) return alert(data.error || 'PIN admin salah.');
+        state.gasUrl = url;
+        state.token = data.token;
+        localStorage.setItem('kmp_gas_url', url);
+        sessionStorage.setItem('kmp_gas_url', url);
+        sessionStorage.setItem('kmp_admin_token', data.token);
+      } catch (err) {
+        return alert('Gagal verifikasi PIN: ' + (err.message || err));
+      }
+    }
   }
   adminView.classList.toggle('hidden');
   catalogView.classList.toggle('hidden');
@@ -399,43 +466,99 @@ toggleAdminBtn.addEventListener('click', () => {
 });
 
 gasUrlInput.value = state.gasUrl;
-pinInput.value = state.pin;
-saveCfgBtn.addEventListener('click', () => {
-  state.gasUrl = gasUrlInput.value.trim();
-  state.pin = pinInput.value.trim();
-  localStorage.setItem('kmp_gas_url', state.gasUrl);
-  localStorage.setItem('kmp_pin', state.pin);
-  alert('Koneksi tersimpan.');
+saveCfgBtn.addEventListener('click', async () => {
+  const url = normalizeGasUrl(gasUrlInput.value);
+  const pin = pinInput.value.trim();
+
+  if (!url) {
+    alert('Isi URL Google Apps Script dulu.');
+    gasUrlInput.focus();
+    return;
+  }
+  if (!isValidExecUrl(url)) {
+    alert('URL harus berformat https://script.google.com/macros/s/.../exec');
+    gasUrlInput.focus();
+    return;
+  }
+  if (!pin) {
+    alert('Isi PIN Admin dulu untuk memverifikasi sesi.');
+    pinInput.focus();
+    return;
+  }
+
+  saveCfgBtn.disabled = true;
+  const oldLabel = saveCfgBtn.textContent;
+  saveCfgBtn.textContent = 'Memverifikasi...';
+  try {
+    const data = await postGas(url, { action: 'verify', pin });
+    if (!data.ok || !data.token) {
+      throw new Error(data.error || 'PIN admin salah.');
+    }
+    gasUrlInput.value = url;
+    state.gasUrl = url;
+    state.token = data.token;
+    localStorage.setItem('kmp_gas_url', url);
+    sessionStorage.setItem('kmp_gas_url', url);
+    sessionStorage.setItem('kmp_admin_token', data.token);
+    pinInput.value = '';
+    alert('Koneksi & PIN terverifikasi. Sesi admin aktif.');
+  } catch (err) {
+    alert('Gagal verifikasi: ' + (err.message || err));
+  } finally {
+    saveCfgBtn.disabled = false;
+    saveCfgBtn.textContent = oldLabel;
+  }
 });
 
 syncSheetsBtn.addEventListener('click', async () => {
-  if (!state.gasUrl) return alert('Isi URL Google Apps Script dulu.');
+  const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
+  if (!isValidExecUrl(url)) return alert('Isi URL Google Apps Script (/exec) dulu.');
+  syncSheetsBtn.disabled = true;
   try {
-    const res = await fetch(state.gasUrl);
+    const res = await fetch(url);
     const data = await res.json();
     if (data.ok && Array.isArray(data.items)) {
+      state.gasUrl = url;
+      localStorage.setItem('kmp_gas_url', url);
       state.items = data.items;
       saveLocal(); renderCatalog(); renderAdminTable();
       alert('Berhasil sinkron dari Google Sheets.');
+    } else {
+      alert('Gagal sinkron: ' + (data.error || 'Respons tidak valid.'));
     }
   } catch (err) {
-    alert('Gagal terhubung ke Google Sheets. Pastikan URL Web App benar.');
+    alert('Gagal terhubung ke Google Sheets: ' + (err.message || err));
+  } finally {
+    syncSheetsBtn.disabled = false;
   }
 });
 
 productForm.addEventListener('submit', async e => {
   e.preventDefault();
+  const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
+  if (!url || !state.token) {
+    return alert('Verifikasi PIN lewat "Simpan Koneksi" dulu sebelum menyimpan ke Sheets.');
+  }
   const item = {
     id: pId.value.trim(), name: pName.value.trim(), category: pCat.value,
     unit: pUnit.value.trim() || 'pcs', price: Number(pPrice.value), stock: Number(pStock.value),
     quotaNote: pQuota.value.trim(), imageUrl: pImg.value.trim()
   };
-  const idx = state.items.findIndex(x => x.id === item.id);
-  if (idx >= 0) state.items[idx] = item; else state.items.push(item);
-  saveLocal(); renderCatalog(); renderAdminTable(); e.target.reset();
-
-  if (state.gasUrl && state.pin) {
-    await fetch(state.gasUrl, { method:'POST', body: JSON.stringify({ pin: state.pin, action:'upsert', item }) }).catch(()=>{});
+  try {
+    const data = await postGas(url, { action: 'upsert', token: state.token, item });
+    if (!data.ok) {
+      if (/ditolak|token|pin/i.test(data.error || '')) {
+        state.token = '';
+        sessionStorage.removeItem('kmp_admin_token');
+      }
+      return alert('Gagal simpan ke Sheets: ' + (data.error || 'Akses ditolak'));
+    }
+    const idx = state.items.findIndex(x => x.id === item.id);
+    if (idx >= 0) state.items[idx] = item; else state.items.push(item);
+    saveLocal(); renderCatalog(); renderAdminTable(); e.target.reset();
+    alert('Produk tersimpan ke Google Sheets.');
+  } catch (err) {
+    alert('Gagal terhubung ke Sheets: ' + (err.message || err));
   }
 });
 
