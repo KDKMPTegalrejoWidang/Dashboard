@@ -159,14 +159,25 @@
       min-width:0;
     }
     .thumb{
-      height:clamp(105px,14vw,136px);
-      background:rgba(255,255,255,0.45);
-      padding:6px;
+      position:relative;
+      height:clamp(125px,15vw,156px);
+      background:radial-gradient(circle at top, rgba(255,255,255,0.94), rgba(241,245,249,0.74));
+      padding:12px;
       display:grid;place-items:center;
       color:var(--red-dark);font-weight:800;letter-spacing:.5px;
+      border-bottom:1px solid rgba(15,23,42,.08);
       overflow:hidden;
     }
-    .thumb img{width:100%;height:100%;object-fit:contain;object-position:center}
+    .thumb img{
+      width:100%;height:100%;
+      object-fit:contain;object-position:center;
+      filter:drop-shadow(0 6px 10px rgba(15,23,42,.12));
+      transition:transform .22s ease, filter .22s ease;
+    }
+    .card:hover .thumb img{
+      transform:scale(1.04);
+      filter:drop-shadow(0 10px 14px rgba(15,23,42,.16));
+    }
     .card-body{
       background:rgba(255,255,255,0.52);
       padding:12px 14px;display:flex;flex-direction:column;gap:6px;flex:1;
@@ -211,6 +222,14 @@
     .td-actions{display:flex;gap:6px;flex-wrap:wrap}
     .hidden{display:none}
 
+    /* Tablet & Desktop (>= 769px) */
+    @media (min-width:769px){
+      .thumb{
+        height:clamp(155px,15vw,188px);
+        padding:14px;
+      }
+    }
+
     /* Tablet / Landscape (<= 1024px) */
     @media (max-width:1024px){
       .grid{grid-template-columns:repeat(3, minmax(0, 1fr))}
@@ -236,7 +255,7 @@
       .tab{flex:1;text-align:center;padding:8px 10px}
       .search-box{width:100%;flex:1 1 100%}
       .card{flex-direction:row;align-items:stretch}
-      .thumb{width:104px;height:auto;min-height:126px;flex-shrink:0}
+      .thumb{width:104px;height:auto;min-height:126px;flex-shrink:0;border-bottom:0;border-right:1px solid rgba(15,23,42,.08)}
       .card-body{padding:10px 12px}
     }
   </style>
@@ -253,6 +272,14 @@
     </div>
     <div class="header-actions">
       <button id="installBtn" class="btn btn-outline hidden">Install PWA</button>
+      <a
+        id="headerRationingBtn"
+        class="btn btn-outline hidden"
+        href="https://kdkmptegalrejowidang.github.io/Rationing"
+        target="_blank"
+        rel="noopener noreferrer"
+        style="text-decoration:none"
+      >Rationing</a>
       <button id="toggleAdminBtn" class="btn btn-red">Mode Admin</button>
     </div>
   </div>
@@ -287,6 +314,14 @@
     <div class="controls" style="justify-content:space-between">
       <h3 style="margin:0">Panel Admin Stok & Harga</h3>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a
+          id="rationingBtn"
+          class="btn btn-outline"
+          href="https://kdkmptegalrejowidang.github.io/Rationing"
+          target="_blank"
+          rel="noopener noreferrer"
+          style="text-decoration:none"
+        >Rationing</a>
         <button id="logoutAdminBtn" class="btn btn-ghost" type="button">Keluar Admin</button>
         <button id="syncSheetsBtn" class="btn btn-ghost" type="button">Sinkronkan dari Sheets</button>
       </div>
@@ -595,6 +630,7 @@ function lockAdminPanel() {
   sessionStorage.removeItem('kmp_admin_token');
   adminView.classList.add('hidden');
   catalogView.classList.remove('hidden');
+  headerRationingBtn.classList.add('hidden');
   toggleAdminBtn.textContent = 'Mode Admin';
   renderAdminTable();
 }
@@ -606,6 +642,7 @@ toggleAdminBtn.addEventListener('click', async () => {
   if (isAdmin) {
     adminView.classList.add('hidden');
     catalogView.classList.remove('hidden');
+    headerRationingBtn.classList.add('hidden');
     toggleAdminBtn.textContent = 'Mode Admin';
     return;
   }
@@ -641,6 +678,7 @@ toggleAdminBtn.addEventListener('click', async () => {
 
   adminView.classList.remove('hidden');
   catalogView.classList.add('hidden');
+  headerRationingBtn.classList.remove('hidden');
   toggleAdminBtn.textContent = 'Lihat Katalog';
   renderAdminTable();
 });
@@ -753,7 +791,7 @@ productForm.addEventListener('submit', async e => {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=7').then(reg => reg.update()).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=8').then(reg => reg.update()).catch(() => {});
   });
 }
 
