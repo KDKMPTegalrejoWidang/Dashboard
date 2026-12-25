@@ -91,7 +91,7 @@
       box-shadow:0 2px 8px rgba(15,23,42,.04);
     }
 
-    /* Status koneksi Sheets */
+    /* Status koneksi Database */
     .status-bar{
       display:flex;
       gap:10px;
@@ -307,7 +307,7 @@
   <section id="sheetsStatusBar" class="status-bar loading" role="status" aria-live="polite">
     <div class="status-left">
       <span class="dot" aria-hidden="true"></span>
-      <span id="sheetsStatusText" class="status-msg">Menghubungkan ke Google Sheets...</span>
+      <span id="sheetsStatusText" class="status-msg">Menghubungkan ke Database...</span>
     </div>
     <button id="retrySheetsBtn" class="btn btn-ghost" type="button">Coba Lagi</button>
   </section>
@@ -337,7 +337,7 @@
           style="text-decoration:none"
         >Rationing</a>
         <button id="logoutAdminBtn" class="btn btn-ghost" type="button">Keluar Admin</button>
-        <button id="syncSheetsBtn" class="btn btn-ghost" type="button">Sinkronkan dari Sheets</button>
+        <button id="syncSheetsBtn" class="btn btn-ghost" type="button">Sinkronkan dari Database</button>
       </div>
     </div>
 
@@ -485,7 +485,7 @@ function fetchSheetsItemsJsonp(url, timeoutMs = 12000) {
       if (done) return;
       done = true;
       cleanup();
-      reject(new Error('Timeout JSONP saat menghubungi Google Sheets.'));
+      reject(new Error('Timeout JSONP saat menghubungi Database.'));
     }, timeoutMs);
 
     window[cbName] = data => {
@@ -507,7 +507,7 @@ function fetchSheetsItemsJsonp(url, timeoutMs = 12000) {
       done = true;
       clearTimeout(timer);
       cleanup();
-      reject(new Error('Gagal memuat skrip JSONP dari Google Sheets.'));
+      reject(new Error('Gagal memuat skrip JSONP dari Database.'));
     };
     document.body.appendChild(script);
   });
@@ -539,7 +539,7 @@ function renderCatalog() {
   const grid = document.getElementById('productGrid');
   if (!state.connected) {
     const detail = state.lastError ? ` (${state.lastError})` : '';
-    grid.innerHTML = `<p class="muted" style="grid-column:1/-1">Belum terhubung ke Google Sheets${detail}. Klik <strong>Coba Lagi</strong> atau atur URL Web App di Mode Admin.</p>`;
+    grid.innerHTML = `<p class="muted" style="grid-column:1/-1">Belum terhubung ke Database${detail}. Klik <strong>Coba Lagi</strong> atau atur URL Web App di Mode Admin.</p>`;
     return;
   }
 
@@ -581,7 +581,7 @@ function renderAdminTable() {
     return;
   }
   if (!state.connected) {
-    body.innerHTML = '<tr><td colspan="6" class="muted">Belum terhubung ke Google Sheets.</td></tr>';
+    body.innerHTML = '<tr><td colspan="6" class="muted">Belum terhubung ke Database.</td></tr>';
     return;
   }
   body.innerHTML = state.items.map(it => `
@@ -612,7 +612,7 @@ window.editItem = id => {
 window.deleteItem = async id => {
   const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl || DEFAULT_GAS_URL);
   if (!url || !state.token) {
-    alert('Verifikasi PIN lewat "Simpan Koneksi" dulu sebelum menghapus data di Sheets.');
+    alert('Verifikasi PIN lewat "Simpan Koneksi" dulu sebelum menghapus data di Database.');
     return;
   }
   try {
@@ -622,12 +622,12 @@ window.deleteItem = async id => {
         state.token = '';
         sessionStorage.removeItem('kmp_admin_token');
       }
-      return alert('Gagal hapus di Sheets: ' + (data.error || 'Akses ditolak'));
+      return alert('Gagal hapus di Database: ' + (data.error || 'Akses ditolak'));
     }
     await loadCatalogFromSheets(url);
-    alert('Produk berhasil dihapus dari Sheets.');
+    alert('Produk berhasil dihapus dari Database.');
   } catch (err) {
-    alert('Gagal terhubung ke Sheets: ' + (err.message || err));
+    alert('Gagal terhubung ke Database: ' + (err.message || err));
   }
 };
 
@@ -735,7 +735,7 @@ saveCfgBtn.addEventListener('click', async () => {
     pinInput.value = '';
 
     await loadCatalogFromSheets(url);
-    alert('Koneksi & PIN terverifikasi. Data Sheets berhasil dimuat.');
+    alert('Koneksi & PIN terverifikasi. Data Database berhasil dimuat.');
   } catch (err) {
     alert('Gagal verifikasi: ' + (err.message || err));
   } finally {
@@ -750,9 +750,9 @@ syncSheetsBtn.addEventListener('click', async () => {
   syncSheetsBtn.disabled = true;
   try {
     await loadCatalogFromSheets(url);
-    alert('Berhasil sinkron dari Google Sheets.');
+    alert('Berhasil sinkron dari Database.');
   } catch (err) {
-    alert('Gagal terhubung ke Google Sheets: ' + (err.message || err));
+    alert('Gagal terhubung ke Database: ' + (err.message || err));
   } finally {
     syncSheetsBtn.disabled = false;
   }
@@ -777,7 +777,7 @@ productForm.addEventListener('submit', async e => {
   e.preventDefault();
   const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl || DEFAULT_GAS_URL);
   if (!url || !state.token) {
-    return alert('Verifikasi PIN lewat "Simpan Koneksi" dulu sebelum menyimpan ke Sheets.');
+    return alert('Verifikasi PIN lewat "Simpan Koneksi" dulu sebelum menyimpan ke Database.');
   }
   const normalizedImg = normalizeDriveImageUrl(pImg.value);
   pImg.value = normalizedImg;
@@ -793,13 +793,13 @@ productForm.addEventListener('submit', async e => {
         state.token = '';
         sessionStorage.removeItem('kmp_admin_token');
       }
-      return alert('Gagal simpan ke Sheets: ' + (data.error || 'Akses ditolak'));
+      return alert('Gagal simpan ke Database: ' + (data.error || 'Akses ditolak'));
     }
     await loadCatalogFromSheets(url);
     e.target.reset();
-    alert('Produk tersimpan ke Google Sheets.');
+    alert('Produk tersimpan ke Database.');
   } catch (err) {
-    alert('Gagal terhubung ke Sheets: ' + (err.message || err));
+    alert('Gagal terhubung ke Database: ' + (err.message || err));
   }
 });
 
@@ -825,14 +825,14 @@ installBtn.addEventListener('click', async () => {
 
 async function loadCatalogFromSheets(rawUrl) {
   const url = normalizeGasUrl(rawUrl);
-  setConnectionStatus('loading', 'Menghubungkan ke Google Sheets...');
+  setConnectionStatus('loading', 'Menghubungkan ke Database...');
   renderCatalog();
 
   if (!isValidExecUrl(url)) {
     state.connected = false;
     state.items = [];
     state.lastError = 'URL Web App /exec belum diatur';
-    setConnectionStatus('err', 'Belum terhubung ke Sheets: URL Web App (/exec) belum diatur.');
+    setConnectionStatus('err', 'Belum terhubung ke Database: URL Web App (/exec) belum diatur.');
     renderCatalog();
     renderAdminTable();
     return;
@@ -846,14 +846,14 @@ async function loadCatalogFromSheets(rawUrl) {
     state.gasUrl = url;
     localStorage.setItem('kmp_gas_url', url);
     const jam = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-    setConnectionStatus('ok', `Terhubung ke Google Sheets (${items.length} produk • update ${jam})`);
+    setConnectionStatus('ok', `Terhubung ke Database (${items.length} produk • update ${jam})`);
     renderCatalog();
     renderAdminTable();
   } catch (err) {
     state.connected = false;
     state.items = [];
     state.lastError = err && err.message ? err.message : 'Gagal mengambil data';
-    setConnectionStatus('err', `Belum terhubung ke Sheets: ${state.lastError}`);
+    setConnectionStatus('err', `Belum terhubung ke Database: ${state.lastError}`);
     renderCatalog();
     renderAdminTable();
     throw err;
