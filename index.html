@@ -258,20 +258,6 @@
       .thumb{width:104px;height:auto;min-height:126px;flex-shrink:0;border-bottom:0;border-right:1px solid rgba(15,23,42,.08)}
       .card-body{padding:10px 12px}
     }
-    /* Perbaikan foto hanya untuk tab & desktop; HP tetap seperti semula */
-    .thumb img.latar{display:none}
-    @media (min-width:481px){
-      .thumb img.foto,.thumb img.latar{position:absolute;display:block}
-      .thumb img.foto{inset:8px;width:calc(100% - 16px);height:calc(100% - 16px);object-fit:contain;border-radius:8px}
-      .thumb img.latar{inset:0;width:100%;height:100%;object-fit:cover;filter:blur(14px);opacity:.45;transform:scale(1.15)}
-      .card:hover .thumb img.latar{transform:scale(1.15);filter:blur(14px)}
-    }
-    /* HP: foto lebih besar, tetap di kiri kartu */
-    @media (max-width:480px){
-      .thumb{width:42%;min-height:150px;padding:0}
-      .thumb img.foto{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);object-fit:contain}
-      .card-body{min-width:0}
-    }
   </style>
 </head>
 <body>
@@ -555,7 +541,7 @@ function renderCatalog() {
     const catLabel = String(it.category || '').toUpperCase();
     const safeImg = normalizeDriveImageUrl(it.imageUrl);
     const thumbHtml = safeImg
-      ? `<img class="latar" src="${escapeAttr(safeImg)}" alt="" aria-hidden="true" loading="lazy"><img class="foto" src="${escapeAttr(safeImg)}" alt="${escapeAttr(it.name)}" loading="lazy" onerror="this.remove();this.parentElement.textContent='${escapeAttr(catLabel)}';">`
+      ? `<img src="${escapeAttr(safeImg)}" alt="${escapeAttr(it.name)}" loading="lazy" onerror="this.remove();this.parentElement.textContent='${escapeAttr(catLabel)}';">`
       : escapeAttr(catLabel);
     return `
       <article class="card">
