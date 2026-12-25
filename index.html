@@ -653,7 +653,7 @@ productForm.addEventListener('submit', async e => {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=6').then(reg => reg.update()).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=2').then(reg => reg.update()).catch(() => {});
   });
 }
 
