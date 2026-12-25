@@ -249,7 +249,10 @@
   <section id="adminView" class="panel hidden">
     <div class="controls" style="justify-content:space-between">
       <h3 style="margin:0">Panel Admin Stok & Harga</h3>
-      <button id="syncSheetsBtn" class="btn btn-ghost" type="button">Sinkronkan dari Sheets</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="logoutAdminBtn" class="btn btn-ghost" type="button">Keluar Admin</button>
+        <button id="syncSheetsBtn" class="btn btn-ghost" type="button">Sinkronkan dari Sheets</button>
+      </div>
     </div>
 
     <div class="controls">
@@ -478,18 +481,28 @@ document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', (
 }));
 searchInput.addEventListener('input', e => { state.q = e.target.value; renderCatalog(); });
 
+logoutAdminBtn.addEventListener('click', () => {
+  state.token = '';
+  sessionStorage.removeItem('kmp_admin_token');
+  adminView.classList.add('hidden');
+  catalogView.classList.remove('hidden');
+  toggleAdminBtn.textContent = 'Mode Admin';
+});
+
 toggleAdminBtn.addEventListener('click', async () => {
   const isAdmin = !adminView.classList.contains('hidden');
   if (!isAdmin) {
-    const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
-    if (!state.token) {
+    let url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
+    if (!isValidExecUrl(url)) {
+      const inputUrl = prompt('Masukkan URL Web App Google Apps Script (/exec):');
+      if (!inputUrl) return;
+      url = normalizeGasUrl(inputUrl);
       if (!isValidExecUrl(url)) {
-        adminView.classList.remove('hidden');
-        catalogView.classList.add('hidden');
-        toggleAdminBtn.textContent = 'Lihat Katalog';
-        renderAdminTable();
-        return alert('Isi URL Web App Google Apps Script (/exec) dan PIN Admin, lalu klik Simpan Koneksi.');
+        return alert('URL harus berformat https://script.google.com/macros/s/.../exec');
       }
+    }
+
+    if (!state.token) {
       const masukPin = prompt('Masukkan PIN Admin:');
       if (!masukPin) return;
       try {
@@ -497,6 +510,7 @@ toggleAdminBtn.addEventListener('click', async () => {
         if (!data.ok || !data.token) return alert(data.error || 'PIN admin salah.');
         state.gasUrl = url;
         state.token = data.token;
+        gasUrlInput.value = url;
         localStorage.setItem('kmp_gas_url', url);
         sessionStorage.setItem('kmp_gas_url', url);
         sessionStorage.setItem('kmp_admin_token', data.token);
@@ -568,7 +582,8 @@ syncSheetsBtn.addEventListener('click', async () => {
     state.items = await fetchSheetsItems(url);
     state.gasUrl = url;
     localStorage.setItem('kmp_gas_url', url);
-    renderCatalog(); renderAdminTable();
+    renderCatalog();
+    renderAdminTable();
     alert('Berhasil sinkron dari Google Sheets.');
   } catch (err) {
     alert('Gagal terhubung ke Google Sheets: ' + (err.message || err));
@@ -604,7 +619,9 @@ productForm.addEventListener('submit', async e => {
       return alert('Gagal simpan ke Sheets: ' + (data.error || 'Akses ditolak'));
     }
     state.items = await fetchSheetsItems(url);
-    renderCatalog(); renderAdminTable(); e.target.reset();
+    renderCatalog();
+    renderAdminTable();
+    e.target.reset();
     alert('Produk tersimpan ke Google Sheets.');
   } catch (err) {
     alert('Gagal terhubung ke Sheets: ' + (err.message || err));
@@ -612,7 +629,7 @@ productForm.addEventListener('submit', async e => {
 });
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
 
 let deferredPrompt;
