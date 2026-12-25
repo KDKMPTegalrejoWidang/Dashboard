@@ -123,7 +123,7 @@
       grid-template-columns:repeat(4, minmax(0, 1fr));
       gap:clamp(10px,2vw,16px);
     }
-        .card{
+    .card{
       background:rgba(255,255,255,0.68);
       backdrop-filter:blur(6px);
       -webkit-backdrop-filter:blur(6px);
@@ -305,6 +305,9 @@
 
 <script>
 const WA_NUMBER = '6285135719790';
+// Ganti dengan URL Web App Google Apps Script (/exec) aktif agar device baru langsung memuat data Sheets
+const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_DEPLOYMENT_ID_KAMU/exec';
+
 const DEFAULT_ITEMS = [
   { id:'SUB-01', name:'Beras SPHP 5KG', category:'subsidi', unit:'pcs', price:59000, stock:63, quotaNote:'Produk subsidi', imageUrl:'' },
   { id:'SUB-02', name:'LPG 3KG', category:'subsidi', unit:'pcs', price:16000, stock:16, quotaNote:'Tabung subsidi (KTP/KK)', imageUrl:'' },
@@ -460,7 +463,7 @@ window.editItem = id => {
 };
 
 window.deleteItem = async id => {
-  const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
+  const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl || DEFAULT_GAS_URL);
   if (!url || !state.token) {
     alert('Verifikasi PIN lewat "Simpan Koneksi" dulu sebelum menghapus data di Sheets.');
     return;
@@ -510,7 +513,7 @@ toggleAdminBtn.addEventListener('click', async () => {
     return;
   }
 
-  let url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
+  let url = normalizeGasUrl(gasUrlInput.value || state.gasUrl || DEFAULT_GAS_URL);
   if (!isValidExecUrl(url)) {
     const inputUrl = prompt('Masukkan URL Web App Google Apps Script (/exec):');
     if (!inputUrl) return;
@@ -545,7 +548,7 @@ toggleAdminBtn.addEventListener('click', async () => {
   renderAdminTable();
 });
 
-gasUrlInput.value = state.gasUrl;
+gasUrlInput.value = state.gasUrl || (isValidExecUrl(DEFAULT_GAS_URL) ? DEFAULT_GAS_URL : '');
 saveCfgBtn.addEventListener('click', async () => {
   const url = normalizeGasUrl(gasUrlInput.value);
   const pin = pinInput.value.trim();
@@ -595,7 +598,7 @@ saveCfgBtn.addEventListener('click', async () => {
 });
 
 syncSheetsBtn.addEventListener('click', async () => {
-  const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
+  const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl || DEFAULT_GAS_URL);
   if (!isValidExecUrl(url)) return alert('Isi URL Google Apps Script (/exec) dulu.');
   syncSheetsBtn.disabled = true;
   try {
@@ -618,7 +621,7 @@ pImg.addEventListener('blur', () => {
 
 productForm.addEventListener('submit', async e => {
   e.preventDefault();
-  const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
+  const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl || DEFAULT_GAS_URL);
   if (!url || !state.token) {
     return alert('Verifikasi PIN lewat "Simpan Koneksi" dulu sebelum menyimpan ke Sheets.');
   }
@@ -650,7 +653,7 @@ productForm.addEventListener('submit', async e => {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=2').then(reg => reg.update()).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=6').then(reg => reg.update()).catch(() => {});
   });
 }
 
@@ -669,7 +672,7 @@ installBtn.addEventListener('click', async () => {
 });
 
 async function loadInitialCatalog() {
-  const url = normalizeGasUrl(state.gasUrl);
+  const url = normalizeGasUrl(state.gasUrl || DEFAULT_GAS_URL);
   if (isValidExecUrl(url)) {
     try {
       state.items = await fetchSheetsItems(url);
