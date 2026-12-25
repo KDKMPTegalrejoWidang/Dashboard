@@ -123,25 +123,30 @@
       grid-template-columns:repeat(4, minmax(0, 1fr));
       gap:clamp(10px,2vw,16px);
     }
-    .card{
-      background:rgba(255,255,255,0.97);
-      border:1px solid var(--border);
+        .card{
+      background:rgba(255,255,255,0.68);
+      backdrop-filter:blur(6px);
+      -webkit-backdrop-filter:blur(6px);
+      border:1px solid rgba(255,255,255,0.85);
       border-radius:var(--radius);
       overflow:hidden;
       display:flex;flex-direction:column;
-      box-shadow:0 2px 8px rgba(15,23,42,.04);
+      box-shadow:0 4px 14px rgba(15,23,42,.06);
       min-width:0;
     }
     .thumb{
       height:clamp(105px,14vw,136px);
-      background:#f8fafc;
+      background:rgba(255,255,255,0.45);
       padding:6px;
       display:grid;place-items:center;
       color:var(--red-dark);font-weight:800;letter-spacing:.5px;
       overflow:hidden;
     }
     .thumb img{width:100%;height:100%;object-fit:contain;object-position:center}
-    .card-body{padding:12px 14px;display:flex;flex-direction:column;gap:6px;flex:1}
+    .card-body{
+      background:rgba(255,255,255,0.52);
+      padding:12px 14px;display:flex;flex-direction:column;gap:6px;flex:1;
+    }
     .pill{display:inline-block;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;width:fit-content}
     .pill.sub{background:#fef2f2;color:var(--red);border:1px solid #fecaca}
     .pill.ret{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe}
