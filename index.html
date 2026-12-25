@@ -323,7 +323,6 @@ let state = {
 };
 
 const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
-const saveLocal = () => {};
 
 function normalizeGasUrl(raw) {
   let u = String(raw || '').trim();
@@ -426,6 +425,10 @@ function renderCatalog() {
 
 function renderAdminTable() {
   const body = document.getElementById('adminTableBody');
+  if (!state.token) {
+    body.innerHTML = '<tr><td colspan="6" class="muted">Sesi admin belum terverifikasi.</td></tr>';
+    return;
+  }
   body.innerHTML = state.items.map(it => `
     <tr>
       <td>${it.id}</td>
@@ -442,6 +445,7 @@ function renderAdminTable() {
 }
 
 window.editItem = id => {
+  if (!state.token) return alert('Sesi admin belum terverifikasi.');
   const it = state.items.find(x => x.id === id);
   if (!it) return;
   pId.value = it.id; pName.value = it.name; pCat.value = it.category;
@@ -481,47 +485,58 @@ document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', (
 }));
 searchInput.addEventListener('input', e => { state.q = e.target.value; renderCatalog(); });
 
-logoutAdminBtn.addEventListener('click', () => {
+function lockAdminPanel() {
   state.token = '';
   sessionStorage.removeItem('kmp_admin_token');
   adminView.classList.add('hidden');
   catalogView.classList.remove('hidden');
   toggleAdminBtn.textContent = 'Mode Admin';
-});
+  renderAdminTable();
+}
+
+logoutAdminBtn.addEventListener('click', lockAdminPanel);
 
 toggleAdminBtn.addEventListener('click', async () => {
   const isAdmin = !adminView.classList.contains('hidden');
-  if (!isAdmin) {
-    let url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
-    if (!isValidExecUrl(url)) {
-      const inputUrl = prompt('Masukkan URL Web App Google Apps Script (/exec):');
-      if (!inputUrl) return;
-      url = normalizeGasUrl(inputUrl);
-      if (!isValidExecUrl(url)) {
-        return alert('URL harus berformat https://script.google.com/macros/s/.../exec');
-      }
-    }
+  if (isAdmin) {
+    adminView.classList.add('hidden');
+    catalogView.classList.remove('hidden');
+    toggleAdminBtn.textContent = 'Mode Admin';
+    return;
+  }
 
-    if (!state.token) {
-      const masukPin = prompt('Masukkan PIN Admin:');
-      if (!masukPin) return;
-      try {
-        const data = await postGas(url, { action: 'verify', pin: masukPin.trim() });
-        if (!data.ok || !data.token) return alert(data.error || 'PIN admin salah.');
-        state.gasUrl = url;
-        state.token = data.token;
-        gasUrlInput.value = url;
-        localStorage.setItem('kmp_gas_url', url);
-        sessionStorage.setItem('kmp_gas_url', url);
-        sessionStorage.setItem('kmp_admin_token', data.token);
-      } catch (err) {
-        return alert('Gagal verifikasi PIN: ' + (err.message || err));
-      }
+  let url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
+  if (!isValidExecUrl(url)) {
+    const inputUrl = prompt('Masukkan URL Web App Google Apps Script (/exec):');
+    if (!inputUrl) return;
+    url = normalizeGasUrl(inputUrl);
+    if (!isValidExecUrl(url)) {
+      return alert('URL harus berformat https://script.google.com/macros/s/.../exec');
     }
   }
-  adminView.classList.toggle('hidden');
-  catalogView.classList.toggle('hidden');
-  toggleAdminBtn.textContent = adminView.classList.contains('hidden') ? 'Mode Admin' : 'Lihat Katalog';
+
+  if (!state.token) {
+    const masukPin = prompt('Masukkan PIN Admin:');
+    if (!masukPin) return;
+    try {
+      const data = await postGas(url, { action: 'verify', pin: masukPin.trim() });
+      if (!data.ok || !data.token) {
+        return alert(data.error || 'PIN admin salah.');
+      }
+      state.gasUrl = url;
+      state.token = data.token;
+      gasUrlInput.value = url;
+      localStorage.setItem('kmp_gas_url', url);
+      sessionStorage.setItem('kmp_gas_url', url);
+      sessionStorage.setItem('kmp_admin_token', data.token);
+    } catch (err) {
+      return alert('Gagal verifikasi PIN: ' + (err.message || err));
+    }
+  }
+
+  adminView.classList.remove('hidden');
+  catalogView.classList.add('hidden');
+  toggleAdminBtn.textContent = 'Lihat Katalog';
   renderAdminTable();
 });
 
@@ -629,7 +644,9 @@ productForm.addEventListener('submit', async e => {
 });
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js?v=6').then(reg => reg.update()).catch(() => {});
+  });
 }
 
 let deferredPrompt;
