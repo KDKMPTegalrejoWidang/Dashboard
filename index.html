@@ -248,7 +248,7 @@
   <section id="adminView" class="panel hidden">
     <div class="controls" style="justify-content:space-between">
       <h3 style="margin:0">Panel Admin Stok & Harga</h3>
-      <button id="syncSheetsBtn" class="btn btn-ghost">Sinkronkan dari Sheets</button>
+      <button id="syncSheetsBtn" class="btn btn-ghost" type="button">Sinkronkan dari Sheets</button>
     </div>
 
     <div class="controls">
@@ -306,19 +306,20 @@ const DEFAULT_ITEMS = [
   { id:'RET-03', name:'Cleo Air Mineral Mini 220ML', category:'retail', unit:'pcs', price:1000, stock:480, quotaNote:'', imageUrl:'' }
 ];
 
-// Bersihkan sisa PIN lama di localStorage jika sebelumnya pernah tersimpan
+// Hapus cache produk & PIN lama di localStorage agar data Sheets selalu diutamakan
+localStorage.removeItem('kmp_tegalrejo_items');
 localStorage.removeItem('kmp_pin');
 
 let state = {
   cat: 'all',
   q: '',
-  items: JSON.parse(localStorage.getItem('kmp_tegalrejo_items') || 'null') || DEFAULT_ITEMS,
+  items: [],
   gasUrl: (localStorage.getItem('kmp_gas_url') || sessionStorage.getItem('kmp_gas_url') || '').trim(),
   token: (sessionStorage.getItem('kmp_admin_token') || '').trim()
 };
 
 const rp = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
-const saveLocal = () => localStorage.setItem('kmp_tegalrejo_items', JSON.stringify(state.items));
+const saveLocal = () => {};
 
 function normalizeGasUrl(raw) {
   let u = String(raw || '').trim();
@@ -347,11 +348,20 @@ async function postGas(url, payload) {
   }
 }
 
+async function fetchSheetsItems(url) {
+  const res = await fetch(url, { cache: 'no-store' });
+  const data = await res.json();
+  if (!data.ok || !Array.isArray(data.items)) {
+    throw new Error(data.error || 'Respons katalog tidak valid.');
+  }
+  return data.items;
+}
+
 function renderCatalog() {
   const grid = document.getElementById('productGrid');
   const filtered = state.items.filter(it => {
     const okCat = state.cat === 'all' || it.category === state.cat;
-    const okQ = !state.q || it.name.toLowerCase().includes(state.q.toLowerCase());
+    const okQ = !state.q || String(it.name || '').toLowerCase().includes(state.q.toLowerCase());
     return okCat && okQ;
   });
 
@@ -360,7 +370,7 @@ function renderCatalog() {
     const waText = encodeURIComponent(`Halo admin Koperasi Desa Merah Putih Tegalrejo, apakah ${it.name} (${it.unit}) masih tersedia?`);
     return `
       <article class="card">
-        <div class="thumb">${it.imageUrl ? `<img src="${it.imageUrl}" alt="${it.name}">` : it.category.toUpperCase()}</div>
+        <div class="thumb">${it.imageUrl ? `<img src="${it.imageUrl}" alt="${it.name}">` : String(it.category || '').toUpperCase()}</div>
         <div class="card-body">
           <span class="pill ${it.category === 'subsidi' ? 'sub' : 'ret'}">${it.category === 'subsidi' ? 'SUBSIDI' : 'RETAIL'}</span>
           <strong class="prod-name">${it.name} <span class="muted">(${it.unit})</span></strong>
@@ -416,8 +426,8 @@ window.deleteItem = async id => {
       }
       return alert('Gagal hapus di Sheets: ' + (data.error || 'Akses ditolak'));
     }
-    state.items = state.items.filter(x => x.id !== id);
-    saveLocal(); renderCatalog(); renderAdminTable();
+    state.items = await fetchSheetsItems(url);
+    renderCatalog(); renderAdminTable();
     alert('Produk berhasil dihapus dari Sheets.');
   } catch (err) {
     alert('Gagal terhubung ke Sheets: ' + (err.message || err));
@@ -501,7 +511,11 @@ saveCfgBtn.addEventListener('click', async () => {
     sessionStorage.setItem('kmp_gas_url', url);
     sessionStorage.setItem('kmp_admin_token', data.token);
     pinInput.value = '';
-    alert('Koneksi & PIN terverifikasi. Sesi admin aktif.');
+
+    state.items = await fetchSheetsItems(url);
+    renderCatalog();
+    renderAdminTable();
+    alert('Koneksi & PIN terverifikasi. Data Sheets berhasil dimuat.');
   } catch (err) {
     alert('Gagal verifikasi: ' + (err.message || err));
   } finally {
@@ -515,17 +529,11 @@ syncSheetsBtn.addEventListener('click', async () => {
   if (!isValidExecUrl(url)) return alert('Isi URL Google Apps Script (/exec) dulu.');
   syncSheetsBtn.disabled = true;
   try {
-    const res = await fetch(url);
-    const data = await res.json();
-    if (data.ok && Array.isArray(data.items)) {
-      state.gasUrl = url;
-      localStorage.setItem('kmp_gas_url', url);
-      state.items = data.items;
-      saveLocal(); renderCatalog(); renderAdminTable();
-      alert('Berhasil sinkron dari Google Sheets.');
-    } else {
-      alert('Gagal sinkron: ' + (data.error || 'Respons tidak valid.'));
-    }
+    state.items = await fetchSheetsItems(url);
+    state.gasUrl = url;
+    localStorage.setItem('kmp_gas_url', url);
+    renderCatalog(); renderAdminTable();
+    alert('Berhasil sinkron dari Google Sheets.');
   } catch (err) {
     alert('Gagal terhubung ke Google Sheets: ' + (err.message || err));
   } finally {
@@ -553,9 +561,8 @@ productForm.addEventListener('submit', async e => {
       }
       return alert('Gagal simpan ke Sheets: ' + (data.error || 'Akses ditolak'));
     }
-    const idx = state.items.findIndex(x => x.id === item.id);
-    if (idx >= 0) state.items[idx] = item; else state.items.push(item);
-    saveLocal(); renderCatalog(); renderAdminTable(); e.target.reset();
+    state.items = await fetchSheetsItems(url);
+    renderCatalog(); renderAdminTable(); e.target.reset();
     alert('Produk tersimpan ke Google Sheets.');
   } catch (err) {
     alert('Gagal terhubung ke Sheets: ' + (err.message || err));
@@ -580,7 +587,24 @@ installBtn.addEventListener('click', async () => {
   installBtn.classList.add('hidden');
 });
 
-renderCatalog();
+async function loadInitialCatalog() {
+  const url = normalizeGasUrl(state.gasUrl);
+  if (isValidExecUrl(url)) {
+    try {
+      state.items = await fetchSheetsItems(url);
+      renderCatalog();
+      renderAdminTable();
+      return;
+    } catch (_) {
+      // Fallback ke DEFAULT_ITEMS jika offline / gagal ambil dari Sheets
+    }
+  }
+  state.items = DEFAULT_ITEMS;
+  renderCatalog();
+  renderAdminTable();
+}
+
+loadInitialCatalog();
 </script>
 </body>
 </html>
