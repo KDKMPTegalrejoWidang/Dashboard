@@ -337,8 +337,7 @@
 
 <script>
 const WA_NUMBER = '6285135719790';
-// Ganti dengan URL Web App Google Apps Script (/exec) aktif agar device baru langsung memuat data Sheets
-const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/GANTI_DENGAN_DEPLOYMENT_ID_KAMU/exec';
+const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbz5D8K5uCsJASHug03gWltMIRBxCr121y2WFogLPCGVt3_SE8DX9zzwb5l2MmN1Gns5ww/exec';
 
 // Hapus cache produk & PIN lama di localStorage agar data Sheets selalu diutamakan
 localStorage.removeItem('kmp_tegalrejo_items');
@@ -421,13 +420,70 @@ async function postGas(url, payload) {
   }
 }
 
+function fetchSheetsItemsJsonp(url, timeoutMs = 12000) {
+  return new Promise((resolve, reject) => {
+    const cbName = '__kmpSheetsCb_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+    const sep = url.includes('?') ? '&' : '?';
+    const script = document.createElement('script');
+    let done = false;
+
+    const cleanup = () => {
+      if (script.parentNode) script.parentNode.removeChild(script);
+      try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
+    };
+
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      cleanup();
+      reject(new Error('Timeout JSONP saat menghubungi Google Sheets.'));
+    }, timeoutMs);
+
+    window[cbName] = data => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      cleanup();
+      if (!data || !data.ok || !Array.isArray(data.items)) {
+        reject(new Error((data && data.error) || 'Respons katalog tidak valid.'));
+        return;
+      }
+      resolve(data.items);
+    };
+
+    script.src = `${url}${sep}callback=${encodeURIComponent(cbName)}&_=${Date.now()}`;
+    script.async = true;
+    script.onerror = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      cleanup();
+      reject(new Error('Gagal memuat skrip JSONP dari Google Sheets.'));
+    };
+    document.body.appendChild(script);
+  });
+}
+
 async function fetchSheetsItems(url) {
-  const res = await fetch(url, { cache: 'no-store' });
-  const data = await res.json();
-  if (!data.ok || !Array.isArray(data.items)) {
-    throw new Error(data.error || 'Respons katalog tidak valid.');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const res = await fetch(url, {
+      cache: 'no-store',
+      redirect: 'follow',
+      signal: ctrl.signal
+    });
+    const text = await res.text();
+    const data = JSON.parse(text);
+    if (!res.ok || !data.ok || !Array.isArray(data.items)) {
+      throw new Error(data.error || 'Respons katalog tidak valid.');
+    }
+    return data.items;
+  } catch (_) {
+    return await fetchSheetsItemsJsonp(url);
+  } finally {
+    clearTimeout(timer);
   }
-  return data.items;
 }
 
 function renderCatalog() {
@@ -519,7 +575,7 @@ window.deleteItem = async id => {
       }
       return alert('Gagal hapus di Sheets: ' + (data.error || 'Akses ditolak'));
     }
-    await loadCatalogFromSheets(url, { silentAlert: true });
+    await loadCatalogFromSheets(url);
     alert('Produk berhasil dihapus dari Sheets.');
   } catch (err) {
     alert('Gagal terhubung ke Sheets: ' + (err.message || err));
@@ -626,7 +682,7 @@ saveCfgBtn.addEventListener('click', async () => {
     sessionStorage.setItem('kmp_admin_token', data.token);
     pinInput.value = '';
 
-    await loadCatalogFromSheets(url, { silentAlert: true });
+    await loadCatalogFromSheets(url);
     alert('Koneksi & PIN terverifikasi. Data Sheets berhasil dimuat.');
   } catch (err) {
     alert('Gagal verifikasi: ' + (err.message || err));
@@ -641,7 +697,7 @@ syncSheetsBtn.addEventListener('click', async () => {
   if (!isValidExecUrl(url)) return alert('Isi URL Google Apps Script (/exec) dulu.');
   syncSheetsBtn.disabled = true;
   try {
-    await loadCatalogFromSheets(url, { silentAlert: true });
+    await loadCatalogFromSheets(url);
     alert('Berhasil sinkron dari Google Sheets.');
   } catch (err) {
     alert('Gagal terhubung ke Google Sheets: ' + (err.message || err));
@@ -654,7 +710,8 @@ retrySheetsBtn.addEventListener('click', async () => {
   const url = normalizeGasUrl(state.gasUrl || gasUrlInput.value || DEFAULT_GAS_URL);
   retrySheetsBtn.disabled = true;
   try {
-    await loadCatalogFromSheets(url, { silentAlert: true });
+    await loadCatalogFromSheets(url);
+  } catch (_) {
   } finally {
     retrySheetsBtn.disabled = false;
   }
@@ -686,7 +743,7 @@ productForm.addEventListener('submit', async e => {
       }
       return alert('Gagal simpan ke Sheets: ' + (data.error || 'Akses ditolak'));
     }
-    await loadCatalogFromSheets(url, { silentAlert: true });
+    await loadCatalogFromSheets(url);
     e.target.reset();
     alert('Produk tersimpan ke Google Sheets.');
   } catch (err) {
@@ -696,7 +753,7 @@ productForm.addEventListener('submit', async e => {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js?v=6').then(reg => reg.update()).catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=7').then(reg => reg.update()).catch(() => {});
   });
 }
 
