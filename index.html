@@ -134,12 +134,13 @@
     }
     .thumb{
       height:clamp(105px,14vw,136px);
-      background:linear-gradient(135deg,#fee2e2,#fff1f2);
+      background:#f8fafc;
+      padding:6px;
       display:grid;place-items:center;
       color:var(--red-dark);font-weight:800;letter-spacing:.5px;
       overflow:hidden;
     }
-    .thumb img{width:100%;height:100%;object-fit:cover}
+    .thumb img{width:100%;height:100%;object-fit:contain;object-position:center}
     .card-body{padding:12px 14px;display:flex;flex-direction:column;gap:6px;flex:1}
     .pill{display:inline-block;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;width:fit-content}
     .pill.sub{background:#fef2f2;color:var(--red);border:1px solid #fecaca}
@@ -268,7 +269,7 @@
       <input id="pPrice" type="number" placeholder="Harga" required />
       <input id="pStock" type="number" placeholder="Stok" required />
       <input id="pQuota" placeholder="Syarat/Kuota" />
-      <input id="pImg" class="span-2" type="url" placeholder="Link Foto (opsional)" />
+      <input id="pImg" class="span-2" type="url" placeholder="Link Foto Google Drive (otomatis dikonversi)" />
       <button class="btn btn-red span-full" type="submit">Simpan Produk</button>
     </form>
 
@@ -334,6 +335,36 @@ function isValidExecUrl(u) {
   return /^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec(?:\?.*)?$/i.test(u);
 }
 
+function normalizeDriveImageUrl(raw) {
+  let url = String(raw || '').trim();
+  if (!url) return '';
+  if (/^v?https?:\/\//i.test(url)) {
+    url = url.replace(/^v(?=https?:\/\/)/i, '');
+  }
+  const patterns = [
+    /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i,
+    /drive\.google\.com\/open\?.*[?&]?id=([a-zA-Z0-9_-]+)/i,
+    /drive\.google\.com\/uc\?.*[?&]?id=([a-zA-Z0-9_-]+)/i,
+    /drive\.google\.com\/thumbnail\?.*[?&]?id=([a-zA-Z0-9_-]+)/i,
+    /docs\.google\.com\/uc\?.*[?&]?id=([a-zA-Z0-9_-]+)/i
+  ];
+  for (const rx of patterns) {
+    const m = url.match(rx);
+    if (m && m[1]) {
+      return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w800`;
+    }
+  }
+  return url;
+}
+
+function escapeAttr(val) {
+  return String(val || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 async function postGas(url, payload) {
   const res = await fetch(url, {
     method: 'POST',
@@ -368,9 +399,14 @@ function renderCatalog() {
   grid.innerHTML = filtered.map(it => {
     const status = it.stock <= 0 ? 'Habis' : it.stock <= 20 ? `Stok Terbatas (${it.stock} ${it.unit})` : `Tersedia (${it.stock} ${it.unit})`;
     const waText = encodeURIComponent(`Halo admin Koperasi Desa Merah Putih Tegalrejo, apakah ${it.name} (${it.unit}) masih tersedia?`);
+    const catLabel = String(it.category || '').toUpperCase();
+    const safeImg = normalizeDriveImageUrl(it.imageUrl);
+    const thumbHtml = safeImg
+      ? `<img src="${escapeAttr(safeImg)}" alt="${escapeAttr(it.name)}" loading="lazy" onerror="this.remove();this.parentElement.textContent='${escapeAttr(catLabel)}';">`
+      : escapeAttr(catLabel);
     return `
       <article class="card">
-        <div class="thumb">${it.imageUrl ? `<img src="${it.imageUrl}" alt="${it.name}">` : String(it.category || '').toUpperCase()}</div>
+        <div class="thumb">${thumbHtml}</div>
         <div class="card-body">
           <span class="pill ${it.category === 'subsidi' ? 'sub' : 'ret'}">${it.category === 'subsidi' ? 'SUBSIDI' : 'RETAIL'}</span>
           <strong class="prod-name">${it.name} <span class="muted">(${it.unit})</span></strong>
@@ -407,7 +443,7 @@ window.editItem = id => {
   if (!it) return;
   pId.value = it.id; pName.value = it.name; pCat.value = it.category;
   pUnit.value = it.unit; pPrice.value = it.price; pStock.value = it.stock;
-  pQuota.value = it.quotaNote || ''; pImg.value = it.imageUrl || '';
+  pQuota.value = it.quotaNote || ''; pImg.value = normalizeDriveImageUrl(it.imageUrl || '');
   adminView.scrollIntoView({ behavior:'smooth', block:'start' });
 };
 
@@ -541,16 +577,22 @@ syncSheetsBtn.addEventListener('click', async () => {
   }
 });
 
+pImg.addEventListener('blur', () => {
+  if (pImg.value.trim()) pImg.value = normalizeDriveImageUrl(pImg.value);
+});
+
 productForm.addEventListener('submit', async e => {
   e.preventDefault();
   const url = normalizeGasUrl(gasUrlInput.value || state.gasUrl);
   if (!url || !state.token) {
     return alert('Verifikasi PIN lewat "Simpan Koneksi" dulu sebelum menyimpan ke Sheets.');
   }
+  const normalizedImg = normalizeDriveImageUrl(pImg.value);
+  pImg.value = normalizedImg;
   const item = {
     id: pId.value.trim(), name: pName.value.trim(), category: pCat.value,
     unit: pUnit.value.trim() || 'pcs', price: Number(pPrice.value), stock: Number(pStock.value),
-    quotaNote: pQuota.value.trim(), imageUrl: pImg.value.trim()
+    quotaNote: pQuota.value.trim(), imageUrl: normalizedImg
   };
   try {
     const data = await postGas(url, { action: 'upsert', token: state.token, item });
