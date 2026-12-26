@@ -294,7 +294,7 @@
         rel="noopener noreferrer"
         style="text-decoration:none"
       >Rationing</a>
-      <button id="toggleAdminBtn" class="btn btn-red">Mode Admin</button>
+      <button id="toggleAdminBtn" class="btn btn-red">Administrator</button>
     </div>
   </div>
 </header>
@@ -343,7 +343,7 @@
 
     <div class="controls">
       <input id="gasUrlInput" type="url" placeholder="URL Web App Google Apps Script (/exec)" style="flex:1 1 240px" />
-      <input id="pinInput" type="password" placeholder="PIN Admin" style="width:130px" />
+      <input id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" placeholder="PIN Admin" style="width:130px" />
       <button id="saveCfgBtn" class="btn btn-ghost" type="button">Simpan Koneksi</button>
     </div>
 
@@ -539,7 +539,7 @@ function renderCatalog() {
   const grid = document.getElementById('productGrid');
   if (!state.connected) {
     const detail = state.lastError ? ` (${state.lastError})` : '';
-    grid.innerHTML = `<p class="muted" style="grid-column:1/-1">Belum terhubung ke Database${detail}. Klik <strong>Coba Lagi</strong> atau atur URL Web App di Mode Admin.</p>`;
+    grid.innerHTML = `<p class="muted" style="grid-column:1/-1">Belum terhubung ke Database${detail}. Klik <strong>Coba Lagi</strong> atau atur URL Web App di Administrator.</p>`;
     return;
   }
 
@@ -645,11 +645,39 @@ function lockAdminPanel() {
   adminView.classList.add('hidden');
   catalogView.classList.remove('hidden');
   headerRationingBtn.classList.add('hidden');
-  toggleAdminBtn.textContent = 'Mode Admin';
+  toggleAdminBtn.textContent = 'Administrator';
   renderAdminTable();
 }
 
 logoutAdminBtn.addEventListener('click', lockAdminPanel);
+
+// Jendela PIN dengan keyboard angka (prompt() bawaan tidak bisa diatur)
+function mintaPin() {
+  return new Promise((selesai) => {
+    const d = document.createElement('dialog');
+    d.style.cssText = 'border:0;border-radius:18px;padding:22px;width:min(90vw,340px);box-shadow:0 12px 40px rgba(0,0,0,.3)';
+    d.innerHTML = `<form method="dialog">
+      <label for="pinDialog" style="display:block;font-weight:700;margin-bottom:12px">Masukkan PIN Administrator</label>
+      <input id="pinDialog" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autofocus style="width:100%;box-sizing:border-box;font-size:22px;text-align:center;padding:10px" />
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
+        <button class="btn" value="batal" formnovalidate>Batal</button>
+        <button class="btn btn-red" value="ok">Oke</button>
+      </div>
+    </form>`;
+    // Tombol Enter di keyboard harus berarti Oke, bukan Batal
+    d.querySelector('input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); d.close('ok'); }
+    });
+    d.addEventListener('close', () => {
+      const pin = d.returnValue === 'ok' ? d.querySelector('input').value : '';
+      d.remove();
+      selesai(pin);
+    });
+    document.body.appendChild(d);
+    d.showModal();
+    d.querySelector('input').focus();
+  });
+}
 
 toggleAdminBtn.addEventListener('click', async () => {
   const isAdmin = !adminView.classList.contains('hidden');
@@ -657,7 +685,7 @@ toggleAdminBtn.addEventListener('click', async () => {
     adminView.classList.add('hidden');
     catalogView.classList.remove('hidden');
     headerRationingBtn.classList.add('hidden');
-    toggleAdminBtn.textContent = 'Mode Admin';
+    toggleAdminBtn.textContent = 'Administrator';
     return;
   }
 
@@ -672,7 +700,7 @@ toggleAdminBtn.addEventListener('click', async () => {
   }
 
   if (!state.token) {
-    const masukPin = prompt('Masukkan PIN Admin:');
+    const masukPin = await mintaPin();
     if (!masukPin) return;
     try {
       const data = await postGas(url, { action: 'verify', pin: masukPin.trim() });
